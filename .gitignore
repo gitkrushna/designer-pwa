@@ -1,0 +1,13 @@
+node_modules
+dist
+.vite
+.wrangler
+.tmp
+.pnpm-store
+.dev.vars
+.env
+.env.*
+!.env.example
+coverage
+*.local
+*.tsbuildinfo

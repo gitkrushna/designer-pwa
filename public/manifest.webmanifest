@@ -1,0 +1,19 @@
+{
+  "name": "Designer",
+  "short_name": "Designer",
+  "description": "Create realistic room previews for wallpaper, laminate, and wall panels.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7fff9",
+  "theme_color": "#16a34a",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icons/designer.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
+
