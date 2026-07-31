@@ -5,6 +5,7 @@ export const emptyDraft = (): CreateDraft => ({
   materialPhoto: null,
   inspirationPhoto: null,
   placementPreset: "",
+  customPrompt: "",
 });
 
 export function validateDraft(draft: CreateDraft): ValidationIssue[] {
@@ -18,8 +19,14 @@ export function validateDraft(draft: CreateDraft): ValidationIssue[] {
     issues.push({ field: "materialPhoto", message: "Add one material photo." });
   }
 
-  if (!draft.placementPreset) {
-    issues.push({ field: "placementPreset", message: "Choose where the material should be applied." });
+  const hasPlacement = Boolean(draft.placementPreset);
+  const hasCustomPrompt = Boolean(draft.customPrompt.trim());
+
+  if (hasPlacement === hasCustomPrompt) {
+    issues.push({
+      field: "placementInstruction",
+      message: "Choose either a placement or a custom prompt.",
+    });
   }
 
   return issues;

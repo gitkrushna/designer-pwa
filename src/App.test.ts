@@ -11,7 +11,12 @@ describe("Designer slim seller flow", () => {
     expect(markup).toContain("Room photo");
     expect(markup).toContain("Material photo");
     expect(markup).toContain("Where should it go?");
+    expect(markup).toContain("Custom prompt");
     expect(markup).toContain("Inspiration");
+    expect(markup).toContain("Drag and drop here");
+    expect(markup).toContain("Use dark mode");
+    expect(markup).toContain("Switch to Hindi");
+    expect(markup).toContain("Use larger, bolder text");
     expect(markup).not.toContain("Credits");
     expect(markup).not.toContain("Recent");
     expect(markup).not.toContain("Final Note");

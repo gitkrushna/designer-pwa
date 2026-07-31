@@ -14,8 +14,11 @@ export async function generatePreview(
   const roomPhoto = draft.roomPhoto;
   const materialPhoto = draft.materialPhoto;
 
-  if (!roomPhoto || !materialPhoto || !draft.placementPreset) {
-    throw new Error("Room photo, material photo, and placement are required.");
+  const hasPlacement = Boolean(draft.placementPreset);
+  const hasCustomPrompt = Boolean(draft.customPrompt.trim());
+
+  if (!roomPhoto || !materialPhoto || hasPlacement === hasCustomPrompt) {
+    throw new Error("Room photo, material photo, and a placement instruction are required.");
   }
 
   if (config.mode === "mock") {
@@ -23,7 +26,7 @@ export async function generatePreview(
       outputUrl: await createMockPreview(
         roomPhoto.previewUrl,
         materialPhoto.previewUrl,
-        draft.placementPreset,
+        draft.placementPreset || "Main wall",
       ),
       mode: "mock",
     };
@@ -32,7 +35,8 @@ export async function generatePreview(
   const body = new FormData();
   body.append("room", roomPhoto.blob, "room.jpg");
   body.append("material", materialPhoto.blob, "material.jpg");
-  body.append("placement", draft.placementPreset);
+  if (draft.placementPreset) body.append("placement", draft.placementPreset);
+  if (draft.customPrompt.trim()) body.append("customPrompt", draft.customPrompt.trim());
   body.append("roomWidth", String(roomPhoto.width));
   body.append("roomHeight", String(roomPhoto.height));
 

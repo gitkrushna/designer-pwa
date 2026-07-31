@@ -21,6 +21,7 @@ const allowedPlacements = new Set([
 ]);
 
 const maxInputBytes = 8 * 1024 * 1024;
+const maxCustomPromptLength = 300;
 
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -90,7 +91,8 @@ async function generateImage(request: Request, env: Env) {
   const room = input.get("room");
   const material = input.get("material");
   const inspiration = input.get("inspiration");
-  const placement = input.get("placement");
+  const placementValue = input.get("placement");
+  const customPromptValue = input.get("customPrompt");
   const roomWidth = numberField(input.get("roomWidth"));
   const roomHeight = numberField(input.get("roomHeight"));
 
@@ -106,8 +108,26 @@ async function generateImage(request: Request, env: Env) {
     return json({ message: "The inspiration photo is not valid." }, 400);
   }
 
-  if (typeof placement !== "string" || !allowedPlacements.has(placement)) {
+  if (
+    placementValue &&
+    (typeof placementValue !== "string" || !allowedPlacements.has(placementValue))
+  ) {
     return json({ message: "Choose a valid placement." }, 400);
+  }
+
+  const placement =
+    typeof placementValue === "string" && allowedPlacements.has(placementValue)
+      ? placementValue
+      : null;
+  const customPrompt =
+    typeof customPromptValue === "string" ? customPromptValue.trim() : "";
+
+  if (customPrompt.length > maxCustomPromptLength) {
+    return json({ message: "Keep the custom prompt below 300 characters." }, 400);
+  }
+
+  if (Boolean(placement) === Boolean(customPrompt)) {
+    return json({ message: "Choose one placement preset or add one custom prompt." }, 400);
   }
 
   const openAiBody = new FormData();
@@ -121,7 +141,10 @@ async function generateImage(request: Request, env: Env) {
     openAiBody.append("image[]", inspiration, "inspiration.jpg");
   }
 
-  openAiBody.append("prompt", generationPrompt(placement, inspiration instanceof File));
+  openAiBody.append(
+    "prompt",
+    generationPrompt(placement, customPrompt || null, inspiration instanceof File),
+  );
 
   let openAiResponse: Response;
   try {
@@ -154,7 +177,15 @@ async function generateImage(request: Request, env: Env) {
   });
 }
 
-function generationPrompt(placement: string, hasInspiration: boolean) {
+function generationPrompt(
+  placement: string | null,
+  customPrompt: string | null,
+  hasInspiration: boolean,
+) {
+  const targetInstruction = placement
+    ? `Apply Image 2 only to the ${placement.toLowerCase()} in Image 1.`
+    : `Use this seller instruction only to identify the target surface: "${customPrompt}".`;
+
   return [
     "Create one photorealistic customer-decision preview by editing the supplied room photograph.",
     "Image 1 is the exact room photo and must remain the base composition.",
@@ -162,7 +193,7 @@ function generationPrompt(placement: string, hasInspiration: boolean) {
     hasInspiration
       ? "Image 3 is inspiration for overall mood only. Do not copy its material, furniture, architecture, or layout."
       : "",
-    `Apply Image 2 only to the ${placement.toLowerCase()} in Image 1.`,
+    targetInstruction,
     "Change only that surface. Keep everything else exactly the same.",
     "Preserve the original camera angle, room geometry, wall boundaries, furniture, floor, ceiling, windows, doors, fixtures, lighting direction, shadows, and color balance.",
     "Fit the supplied material with believable real-world scale, pattern continuity, perspective, edge alignment, occlusion, surface texture, and natural light response.",

@@ -1,6 +1,6 @@
 /* global self, caches, fetch, Response */
 
-const CACHE_NAME = "designer-shell-v2";
+const CACHE_NAME = "designer-shell-v3";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icons/designer.svg"];
 
 self.addEventListener("install", (event) => {

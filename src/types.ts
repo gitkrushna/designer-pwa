@@ -24,9 +24,10 @@ export interface CreateDraft {
   materialPhoto: UploadedImage | null;
   inspirationPhoto: UploadedImage | null;
   placementPreset: PlacementPreset | "";
+  customPrompt: string;
 }
 
-export type ValidationField = "roomPhoto" | "materialPhoto" | "placementPreset";
+export type ValidationField = "roomPhoto" | "materialPhoto" | "placementInstruction";
 
 export interface ValidationIssue {
   field: ValidationField;

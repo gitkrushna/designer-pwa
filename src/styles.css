@@ -16,6 +16,7 @@
   --green-bright: #20dc7b;
   --green-soft: #e8f8ef;
   --red: #b42318;
+  --body-weight: 400;
 }
 
 * {
@@ -34,10 +35,12 @@ body {
   background:
     radial-gradient(circle at 50% -160px, rgba(32, 220, 123, 0.12), transparent 440px),
     var(--canvas);
+  font-weight: var(--body-weight);
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
 }
 
@@ -57,6 +60,7 @@ button:disabled {
 
 button:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 a:focus-visible {
   outline: 3px solid rgba(32, 220, 123, 0.42);
   outline-offset: 2px;
@@ -87,6 +91,48 @@ p {
   background: rgba(244, 245, 239, 0.9);
   border-bottom: 1px solid rgba(17, 24, 20, 0.08);
   backdrop-filter: blur(18px);
+}
+
+.topbar-actions {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.preference-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.preference-button {
+  min-width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 850;
+}
+
+.preference-button:hover,
+.preference-button.active {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.language-button {
+  min-width: 62px;
 }
 
 .brand {
@@ -277,6 +323,16 @@ p {
   box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.08);
 }
 
+.step-card.drag-active {
+  border-color: var(--green);
+  box-shadow: 0 0 0 4px rgba(32, 220, 123, 0.14);
+}
+
+.step-card.drag-active .upload-panel {
+  border-color: var(--green);
+  background: var(--green-soft);
+}
+
 .step-heading {
   display: grid;
   grid-template-columns: 32px 1fr auto;
@@ -341,6 +397,11 @@ p {
 .upload-panel span {
   color: var(--muted);
   font-size: 10px;
+}
+
+.upload-panel small {
+  color: var(--muted);
+  font-size: 9px;
 }
 
 .photo-preview {
@@ -471,6 +532,58 @@ p {
   background: var(--green-soft);
   color: var(--green);
   box-shadow: inset 0 0 0 1px var(--green);
+}
+
+.choice-divider {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.choice-divider::before,
+.choice-divider::after {
+  height: 1px;
+  content: "";
+  background: var(--line);
+}
+
+.prompt-field {
+  display: grid;
+  gap: 7px;
+}
+
+.prompt-field > span {
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 850;
+}
+
+.prompt-field textarea {
+  width: 100%;
+  min-height: 88px;
+  resize: vertical;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.prompt-field textarea::placeholder {
+  color: #8b958f;
+}
+
+.prompt-field small {
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.45;
 }
 
 .field-error {
@@ -703,6 +816,13 @@ p {
     var(--canvas);
 }
 
+.gate-preferences {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+}
+
 .gate-card {
   width: min(100%, 430px);
   display: grid;
@@ -772,6 +892,148 @@ p {
   color: #fff;
 }
 
+html[data-theme="dark"] {
+  --ink: #f1f7f3;
+  --muted: #a5b0a9;
+  --line: #2b3931;
+  --paper: #111813;
+  --canvas: #080d0a;
+  --green: #20dc7b;
+  --green-bright: #20dc7b;
+  --green-soft: #113622;
+  --red: #ff9189;
+}
+
+html[data-theme="dark"] body {
+  background:
+    radial-gradient(circle at 50% -160px, rgba(32, 220, 123, 0.14), transparent 440px),
+    var(--canvas);
+}
+
+html[data-theme="dark"] .topbar {
+  background: rgba(8, 13, 10, 0.9);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+html[data-theme="dark"] .mode-badge,
+html[data-theme="dark"] .result-mode {
+  background: rgba(17, 24, 19, 0.84);
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .progress-card,
+html[data-theme="dark"] .step-card,
+html[data-theme="dark"] .result-card,
+html[data-theme="dark"] .gate-card {
+  background: rgba(17, 24, 19, 0.96);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.22);
+}
+
+html[data-theme="dark"] .progress-card > span,
+html[data-theme="dark"] .brand-mark,
+html[data-theme="dark"] .gate-icon {
+  background: #050806;
+}
+
+html[data-theme="dark"] .progress-track {
+  background: #263229;
+}
+
+html[data-theme="dark"] .upload-panel {
+  background:
+    linear-gradient(rgba(12, 18, 14, 0.68), rgba(12, 18, 14, 0.68)),
+    repeating-linear-gradient(135deg, #111a14 0 8px, #151f18 8px 16px);
+}
+
+html[data-theme="dark"] .photo-preview,
+html[data-theme="dark"] .result-image {
+  background: #0b110d;
+}
+
+html[data-theme="dark"] .photo-meta,
+html[data-theme="dark"] .photo-meta button,
+html[data-theme="dark"] .photo-actions button,
+html[data-theme="dark"] .secondary-button,
+html[data-theme="dark"] .placement,
+html[data-theme="dark"] .pin-input {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+html[data-theme="dark"] .photo-actions button:hover,
+html[data-theme="dark"] .secondary-button:hover,
+html[data-theme="dark"] .placement:hover {
+  border-color: #506157;
+  background: #18221b;
+}
+
+html[data-theme="dark"] .quality-list li {
+  background: #18221b;
+  color: #b7c2bb;
+}
+
+html[data-theme="dark"] .privacy-note {
+  background: #111b15;
+  color: #d7e0da;
+}
+
+html[data-theme="dark"] .generating-card,
+html[data-theme="dark"] .action-dock {
+  background: rgba(4, 8, 5, 0.96);
+}
+
+html[data-theme="dark"] .demo-notice {
+  background: #30260f;
+  color: #f4d889;
+}
+
+html[data-theme="dark"] .prompt-field textarea::placeholder {
+  color: #748078;
+}
+
+html[data-readable="true"] {
+  --body-weight: 520;
+}
+
+html[data-readable="true"] .brand strong,
+html[data-readable="true"] .progress-card strong,
+html[data-readable="true"] .step-description,
+html[data-readable="true"] .photo-actions button,
+html[data-readable="true"] .secondary-button,
+html[data-readable="true"] .placement,
+html[data-readable="true"] .prompt-field textarea,
+html[data-readable="true"] .whatsapp-button,
+html[data-readable="true"] .create-button {
+  font-size: 13px;
+}
+
+html[data-readable="true"] .hero-copy > p:last-child {
+  font-size: 16px;
+  font-weight: 560;
+}
+
+html[data-readable="true"] .step-heading h2,
+html[data-readable="true"] .generating-card h2 {
+  font-size: 17px;
+}
+
+html[data-readable="true"] .mode-badge,
+html[data-readable="true"] .result-mode,
+html[data-readable="true"] .step-heading small,
+html[data-readable="true"] .quality-list li,
+html[data-readable="true"] .prompt-field small,
+html[data-readable="true"] .privacy-note p,
+html[data-readable="true"] .action-dock small {
+  font-size: 10px;
+  font-weight: 800;
+}
+
+html[data-readable="true"] .field-error,
+html[data-readable="true"] .privacy-note strong,
+html[data-readable="true"] .action-dock strong {
+  font-size: 12px;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -825,6 +1087,24 @@ p {
 
   .step-card {
     min-height: 100%;
+  }
+}
+
+@media (max-width: 430px) {
+  .topbar {
+    align-items: flex-start;
+  }
+
+  .topbar-actions {
+    max-width: 178px;
+  }
+
+  .mode-badge {
+    order: 2;
+  }
+
+  .preference-controls {
+    order: 1;
   }
 }
 

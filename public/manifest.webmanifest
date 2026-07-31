@@ -2,11 +2,15 @@
   "name": "Designer",
   "short_name": "Designer",
   "description": "Create a realistic room preview from one room photo and one material photo.",
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#f4f5ef",
   "theme_color": "#111814",
   "orientation": "portrait",
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icons/designer.svg",

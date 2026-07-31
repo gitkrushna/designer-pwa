@@ -9,18 +9,6 @@ export const placementPresets: PlacementPreset[] = [
   "Ceiling",
 ];
 
-export const loadingLines = [
-  "Reading the room",
-  "Understanding the placement",
-  "Matching the material",
-  "Preserving the room",
-  "Balancing light and scale",
-  "Finishing your preview",
-];
-
-export const defaultShareMessage =
-  "Here is your room preview created with Designer. Please check and tell us your preferred option.";
-
 export const defaultConfig = {
   mode: "mock",
   pinRequired: false,
