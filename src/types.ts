@@ -1,11 +1,4 @@
-export type NavTab = "create" | "recent" | "credits" | "account";
-
-export type AssetRole =
-  | "room"
-  | "material"
-  | "inspiration"
-  | "extra-reference"
-  | "output";
+export type AssetRole = "room" | "material" | "inspiration";
 
 export type PlacementPreset =
   | "Main wall"
@@ -13,84 +6,40 @@ export type PlacementPreset =
   | "Bed back wall"
   | "Sofa back wall"
   | "Wardrobe / cabinet"
-  | "Other";
-
-export type MaterialCategory =
-  | "Wallpaper"
-  | "Laminate"
-  | "Wall Panel"
-  | "Tile"
-  | "Paint / Texture"
-  | "Stone"
-  | "Fabric"
-  | "Other";
-
-export type ExtraReferenceLabel =
-  | "More room context"
-  | "Style reference"
-  | "Detail to copy"
-  | "Avoid this"
-  | "Other";
+  | "Ceiling";
 
 export interface UploadedImage {
   id: string;
   role: AssetRole;
   name: string;
   previewUrl: string;
+  blob: Blob;
   size: number;
-  width?: number;
-  height?: number;
-  label?: ExtraReferenceLabel;
-}
-
-export interface MaskStroke {
-  id: string;
-  points: Array<{ x: number; y: number }>;
+  width: number;
+  height: number;
 }
 
 export interface CreateDraft {
-  roomPhotos: UploadedImage[];
-  materialPhotos: UploadedImage[];
-  inspiration: UploadedImage[];
-  extraReferences: UploadedImage[];
+  roomPhoto: UploadedImage | null;
+  materialPhoto: UploadedImage | null;
+  inspirationPhoto: UploadedImage | null;
   placementPreset: PlacementPreset | "";
-  customPlacementNote: string;
-  materialCategory: MaterialCategory | "";
-  finalNote: string;
-  extraReferenceNote: string;
-  maskStrokes: MaskStroke[];
 }
 
+export type ValidationField = "roomPhoto" | "materialPhoto" | "placementPreset";
+
 export interface ValidationIssue {
-  field: "roomPhotos" | "materialPhotos" | "placementPreset" | "customPlacementNote" | "extraReferences" | "credits";
+  field: ValidationField;
   message: string;
 }
 
-export interface PreviewVersion {
-  id: string;
-  versionNumber: number;
-  createdAt: string;
-  status: "succeeded" | "failed";
-  placementPreset: PlacementPreset | "";
-  outputUrl?: string;
-  failureMessage?: string;
+export interface AppConfig {
+  mode: "mock" | "live";
+  pinRequired: boolean;
+  model: string;
 }
 
-export interface PreviewGroup {
-  id: string;
-  createdAt: string;
-  updatedAt: string;
-  placementPreset: PlacementPreset | "";
-  status: "succeeded" | "failed";
-  draftSnapshot: CreateDraft;
-  versions: PreviewVersion[];
-  deletedAt?: string;
-}
-
-export interface CreditLedgerEvent {
-  id: string;
-  delta: number;
-  reason: "trial" | "generation" | "technical_refund" | "manual_recharge";
-  balanceAfter: number;
-  createdAt: string;
+export interface ImageGenerationResult {
+  outputUrl: string;
+  mode: "mock" | "live";
 }

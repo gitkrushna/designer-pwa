@@ -1,249 +1,271 @@
 import {
-  Brush,
+  ArrowRight,
   Camera,
-  CheckCircle2,
-  CircleUserRound,
-  Coins,
-  Copy,
-  CreditCard,
+  Check,
   Download,
-  Eraser,
-  FileImage,
-  FolderClock,
-  GalleryHorizontalEnd,
   ImagePlus,
+  Images,
+  KeyRound,
   LoaderCircle,
-  LogOut,
-  Mic,
-  Plus,
-  RotateCcw,
-  Send,
-  Share2,
+  LockKeyhole,
+  MessageCircleMore,
+  RefreshCcw,
+  ShieldCheck,
   Sparkles,
-  Trash2,
-  Undo2,
-  WalletCards,
   X,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
-import {
-  extraReferenceLabels,
-  loadingLines,
-  materialCategories,
-  placementPresets,
-  rechargePackages,
-} from "./constants";
-import { cloneDraft, creditTone, emptyDraft, initialCredits, nextBalance, validateDraft } from "./domain";
-import { downloadImage, imageFileToAsset, makeId } from "./image-utils";
-import { imageProvider } from "./providers/image-provider";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { defaultConfig, loadingLines, placementPresets } from "./constants";
+import { emptyDraft, validateDraft } from "./domain";
+import { downloadImage, imageFileToAsset, releaseImage } from "./image-utils";
+import { generatePreview } from "./providers/image-provider";
 import { openWhatsAppFallback, sharePreview } from "./share";
 import type {
+  AppConfig,
   AssetRole,
   CreateDraft,
-  ExtraReferenceLabel,
-  MaskStroke,
-  NavTab,
-  PreviewGroup,
-  PreviewVersion,
+  ImageGenerationResult,
   UploadedImage,
-  ValidationIssue,
+  ValidationField,
 } from "./types";
 
-const supportNumber = "+91 98765 43210";
-const upiId = "designer@upi";
-
 export default function App() {
-  const [loggedIn, setLoggedIn] = useState(false);
-  const [activeTab, setActiveTab] = useState<NavTab>("create");
+  const [config, setConfig] = useState<AppConfig>(defaultConfig);
   const [draft, setDraft] = useState<CreateDraft>(() => emptyDraft());
-  const [credits, setCredits] = useState(initialCredits);
-  const [issues, setIssues] = useState<ValidationIssue[]>([]);
-  const [recent, setRecent] = useState<PreviewGroup[]>([]);
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [issues, setIssues] = useState<Set<ValidationField>>(new Set());
   const [generating, setGenerating] = useState(false);
   const [loadingIndex, setLoadingIndex] = useState(0);
-  const [currentResult, setCurrentResult] = useState<{ groupId: string; version: PreviewVersion } | null>(null);
-  const [maskOpen, setMaskOpen] = useState(false);
+  const [result, setResult] = useState<ImageGenerationResult | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [accessPin, setAccessPin] = useState("");
+  const resultRef = useRef<HTMLElement>(null);
 
-  const issueMap = useMemo(() => new Set(issues.map((issue) => issue.field)), [issues]);
-  const creditState = creditTone(credits);
+  useEffect(() => {
+    let active = true;
 
-  async function generatePreview(groupId?: string) {
-    const nextIssues = validateDraft(draft, credits);
-    setIssues(nextIssues);
+    fetch("/api/config", { headers: { Accept: "application/json" } })
+      .then(async (response) => {
+        if (!response.ok) return defaultConfig;
+        return (await response.json()) as AppConfig;
+      })
+      .then((nextConfig) => {
+        if (active) setConfig(nextConfig);
+      })
+      .catch(() => {
+        // Static/local development intentionally falls back to no-cost demo mode.
+      });
 
-    if (nextIssues.some((issue) => issue.field === "credits")) {
-      setActiveTab("credits");
-      setToast("Recharge credits before creating a preview.");
-      return;
-    }
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const completedSteps = useMemo(
+    () =>
+      [draft.roomPhoto, draft.materialPhoto, draft.placementPreset, draft.inspirationPhoto].filter(Boolean)
+        .length,
+    [draft],
+  );
+
+  async function createPreview() {
+    const nextIssues = validateDraft(draft);
+    setIssues(new Set(nextIssues.map((issue) => issue.field)));
 
     if (nextIssues.length > 0) {
-      setToast("Complete the highlighted sections first.");
+      setToast("Add the missing details to continue.");
+      document.getElementById(nextIssues[0].field)?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
 
     setGenerating(true);
     setLoadingIndex(0);
+    setToast(null);
 
-    const interval = window.setInterval(() => {
+    const progress = window.setInterval(() => {
       setLoadingIndex((current) => Math.min(current + 1, loadingLines.length - 1));
-    }, 750);
+    }, 850);
 
     try {
-      setCredits((value) => nextBalance(value, -1));
-      await wait(2800);
-      const { outputUrl } = await imageProvider.generatePreview(draft);
-      const now = new Date().toISOString();
-      const existingGroup = groupId ? recent.find((group) => group.id === groupId) : undefined;
-      const draftSnapshot = cloneDraft(draft);
-      const version: PreviewVersion = {
-        id: makeId("version"),
-        versionNumber: existingGroup ? existingGroup.versions.length + 1 : 1,
-        createdAt: now,
-        status: "succeeded",
-        placementPreset: draft.placementPreset,
-        outputUrl,
-      };
-
-      const targetGroupId = existingGroup?.id ?? makeId("group");
-      setRecent((groups) => {
-        if (existingGroup) {
-          return groups.map((group) =>
-            group.id === existingGroup.id
-              ? {
-                  ...group,
-                  updatedAt: now,
-                  status: "succeeded",
-                  placementPreset: draft.placementPreset,
-                  draftSnapshot,
-                  versions: [...group.versions, version],
-                }
-              : group,
-          );
-        }
-
-        const group: PreviewGroup = {
-          id: targetGroupId,
-          createdAt: now,
-          updatedAt: now,
-          placementPreset: draft.placementPreset,
-          status: "succeeded",
-          draftSnapshot,
-          versions: [version],
-        };
-        return [group, ...groups];
-      });
-      setCurrentResult({ groupId: targetGroupId, version });
-      setToast("Preview ready.");
-    } catch {
-      setCredits((value) => value + 1);
-      const now = new Date().toISOString();
-      const failure: PreviewVersion = {
-        id: makeId("failed"),
-        versionNumber: 1,
-        createdAt: now,
-        status: "failed",
-        placementPreset: draft.placementPreset,
-        failureMessage: "Preview failed due to system issue. Credit returned. Try again.",
-      };
-      setRecent((groups) => [
-        {
-          id: makeId("group"),
-          createdAt: now,
-          updatedAt: now,
-          placementPreset: draft.placementPreset,
-          status: "failed",
-          draftSnapshot: cloneDraft(draft),
-          versions: [failure],
-        },
-        ...groups,
-      ]);
-      setToast("Preview failed due to system issue. Credit returned. Try again.");
+      const nextResult = await generatePreview(draft, config, accessPin);
+      setResult(nextResult);
+      window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : "The preview could not be created. Please try again.");
     } finally {
-      window.clearInterval(interval);
+      window.clearInterval(progress);
       setGenerating(false);
     }
   }
 
-  if (!loggedIn) {
-    return <LoginScreen onLogin={() => setLoggedIn(true)} />;
+  function startAgain() {
+    releaseImage(draft.roomPhoto);
+    releaseImage(draft.materialPhoto);
+    releaseImage(draft.inspirationPhoto);
+    setDraft(emptyDraft());
+    setIssues(new Set());
+    setResult(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  if (config.pinRequired && !accessPin) {
+    return <AccessGate onUnlock={setAccessPin} />;
   }
 
   return (
-    <div className="app-shell">
-      <header className="mobile-header">
-        <div>
-          <p className="eyebrow">Designer</p>
-          <h1>{tabTitle(activeTab)}</h1>
-        </div>
-        <CreditRing credits={credits} tone={creditState} onClick={() => setActiveTab("credits")} />
+    <div className="app-frame">
+      <header className="topbar">
+        <a className="brand" href="#top" aria-label="Designer home">
+          <span className="brand-mark" aria-hidden="true">
+            D
+          </span>
+          <span>
+            <strong>Designer</strong>
+            <small>Room preview</small>
+          </span>
+        </a>
+
+        <span className={config.mode === "live" ? "mode-badge live" : "mode-badge"}>
+          <span aria-hidden="true" />
+          {config.mode === "live" ? "AI live" : "Demo mode"}
+        </span>
       </header>
 
-      <main className="screen">
-        {activeTab === "create" && (
-          <CreateScreen
-            draft={draft}
-            setDraft={setDraft}
-            issues={issueMap}
-            generating={generating}
-            loadingIndex={loadingIndex}
-            currentResult={currentResult}
-            onGenerate={() => generatePreview(currentResult?.groupId)}
-            onNewPreview={() => {
-              setDraft(emptyDraft());
-              setCurrentResult(null);
-              setIssues([]);
+      <main id="top">
+        <section className="hero">
+          <div className="hero-copy">
+            <p className="eyebrow">Sell with confidence</p>
+            <h1>Show the finish before it is fitted.</h1>
+            <p>
+              Add one room photo, one material photo, and choose the surface. Designer prepares a
+              customer-ready preview.
+            </p>
+          </div>
+
+          <div className="progress-card" aria-label={`${completedSteps} of 4 details added`}>
+            <span>{completedSteps}/4</span>
+            <div>
+              <strong>{completedSteps === 4 ? "Ready to create" : "Preview details"}</strong>
+              <div className="progress-track">
+                <span style={{ width: `${(completedSteps / 4) * 100}%` }} />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div className="workflow">
+          <UploadStep
+            id="roomPhoto"
+            number="01"
+            title="Room photo"
+            description="Keep the full target wall visible in clear, even light."
+            role="room"
+            image={draft.roomPhoto}
+            required
+            invalid={issues.has("roomPhoto")}
+            checks={["Full wall visible", "Straight camera angle", "Good daylight"]}
+            onChange={(roomPhoto) => {
+              setDraft((current) => ({ ...current, roomPhoto }));
+              setIssues((current) => without(current, "roomPhoto"));
+              setResult(null);
             }}
-            onOpenMask={() => setMaskOpen(true)}
+            onError={setToast}
+          />
+
+          <UploadStep
+            id="materialPhoto"
+            number="02"
+            title="Material photo"
+            description="Photograph the material flat, close, and without glare."
+            role="material"
+            image={draft.materialPhoto}
+            required
+            invalid={issues.has("materialPhoto")}
+            checks={["Pattern fills frame", "Even lighting", "Sharp focus"]}
+            onChange={(materialPhoto) => {
+              setDraft((current) => ({ ...current, materialPhoto }));
+              setIssues((current) => without(current, "materialPhoto"));
+              setResult(null);
+            }}
+            onError={setToast}
+          />
+
+          <section
+            id="placementPreset"
+            className={issues.has("placementPreset") ? "step-card invalid" : "step-card"}
+          >
+            <StepHeading number="03" title="Where should it go?" required />
+            <div className="placement-grid">
+              {placementPresets.map((placement) => (
+                <button
+                  type="button"
+                  key={placement}
+                  className={draft.placementPreset === placement ? "placement active" : "placement"}
+                  aria-pressed={draft.placementPreset === placement}
+                  onClick={() => {
+                    setDraft((current) => ({ ...current, placementPreset: placement }));
+                    setIssues((current) => without(current, "placementPreset"));
+                    setResult(null);
+                  }}
+                >
+                  <span>{placement}</span>
+                  {draft.placementPreset === placement && <Check size={16} aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
+            {issues.has("placementPreset") && <p className="field-error">Choose one placement.</p>}
+          </section>
+
+          <UploadStep
+            id="inspirationPhoto"
+            number="04"
+            title="Inspiration"
+            description="Optional. Used only for the overall mood—not as the material."
+            role="inspiration"
+            image={draft.inspirationPhoto}
+            invalid={false}
+            checks={["One image only", "Mood reference", "Material stays exact"]}
+            onChange={(inspirationPhoto) => {
+              setDraft((current) => ({ ...current, inspirationPhoto }));
+              setResult(null);
+            }}
+            onError={setToast}
+          />
+        </div>
+
+        <aside className="privacy-note">
+          <ShieldCheck size={20} aria-hidden="true" />
+          <div>
+            <strong>Session only</strong>
+            <p>Your selected photos are not added to a gallery or customer database.</p>
+          </div>
+        </aside>
+
+        {generating && <GeneratingCard loadingIndex={loadingIndex} />}
+
+        {result && (
+          <ResultCard
+            ref={resultRef}
+            result={result}
+            onStartAgain={startAgain}
             onShareNotice={setToast}
           />
         )}
-        {activeTab === "recent" && (
-          <RecentScreen
-            groups={recent.filter((group) => !group.deletedAt)}
-            selectedGroupId={selectedGroupId}
-            onSelectGroup={setSelectedGroupId}
-            onDelete={(groupId) =>
-              setRecent((groups) =>
-                groups.map((group) => (group.id === groupId ? { ...group, deletedAt: new Date().toISOString() } : group)),
-              )
-            }
-            onRegenerate={(group) => {
-              setDraft(cloneDraft(group.draftSnapshot));
-              setCurrentResult({ groupId: group.id, version: group.versions[group.versions.length - 1] });
-              setActiveTab("create");
-            }}
-          />
-        )}
-        {activeTab === "credits" && <CreditsScreen credits={credits} onToast={setToast} />}
-        {activeTab === "account" && (
-          <AccountScreen
-            onLogout={() => {
-              setLoggedIn(false);
-              setActiveTab("create");
-            }}
-          />
-        )}
+
+        <div className="action-dock">
+          <div>
+            <small>{config.mode === "live" ? config.model : "No AI cost in demo mode"}</small>
+            <strong>{result ? "Create another option" : "One preview at a time"}</strong>
+          </div>
+          <button type="button" className="create-button" disabled={generating} onClick={createPreview}>
+            {generating ? <LoaderCircle className="spin" size={19} /> : <Sparkles size={19} />}
+            {generating ? "Creating" : result ? "Try again" : "Create preview"}
+            {!generating && <ArrowRight size={18} />}
+          </button>
+        </div>
       </main>
 
-      <BottomNav activeTab={activeTab} onChange={setActiveTab} />
-
-      {maskOpen && draft.roomPhotos[0] && (
-        <MaskEditor
-          image={draft.roomPhotos[0]}
-          strokes={draft.maskStrokes}
-          onSave={(strokes) => {
-            setDraft((value) => ({ ...value, maskStrokes: strokes }));
-            setMaskOpen(false);
-          }}
-          onClose={() => setMaskOpen(false)}
-        />
-      )}
-
       {toast && (
-        <button className="toast" onClick={() => setToast(null)}>
+        <button type="button" className="toast" onClick={() => setToast(null)}>
           {toast}
         </button>
       )}
@@ -251,683 +273,290 @@ export default function App() {
   );
 }
 
-function LoginScreen({ onLogin }: { onLogin: () => void }) {
-  return (
-    <div className="login-screen">
-      <div className="login-card">
-        <div className="app-logo">
-          <Sparkles size={26} />
-        </div>
-        <p className="eyebrow">Seller PWA</p>
-        <h1>Designer</h1>
-        <p className="muted">Create customer-ready room previews from your phone.</p>
-        <label className="field">
-          <span>Mobile number</span>
-          <input inputMode="tel" placeholder="+91 98765 43210" />
-        </label>
-        <label className="field">
-          <span>4-digit PIN</span>
-          <input inputMode="numeric" type="password" placeholder="1234" />
-        </label>
-        <button className="primary-button" onClick={onLogin}>
-          Open Designer
-        </button>
-        <p className="tiny">MVP login is admin-approved mobile + PIN. OTP comes later.</p>
-      </div>
-    </div>
-  );
-}
+function AccessGate({ onUnlock }: { onUnlock: (pin: string) => void }) {
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
 
-function CreateScreen({
-  draft,
-  setDraft,
-  issues,
-  generating,
-  loadingIndex,
-  currentResult,
-  onGenerate,
-  onNewPreview,
-  onOpenMask,
-  onShareNotice,
-}: {
-  draft: CreateDraft;
-  setDraft: React.Dispatch<React.SetStateAction<CreateDraft>>;
-  issues: Set<ValidationIssue["field"]>;
-  generating: boolean;
-  loadingIndex: number;
-  currentResult: { groupId: string; version: PreviewVersion } | null;
-  onGenerate: () => void;
-  onNewPreview: () => void;
-  onOpenMask: () => void;
-  onShareNotice: (message: string) => void;
-}) {
-  return (
-    <div className="create-flow">
-      <Section title="Room Photos" required invalid={issues.has("roomPhotos")}>
-        <UploadGrid
-          role="room"
-          max={2}
-          images={draft.roomPhotos}
-          onChange={(roomPhotos) => setDraft((value) => ({ ...value, roomPhotos }))}
-        />
-        <p className="helper">Add the customer's room photo. A second angle is optional.</p>
-      </Section>
+  async function unlock(event: React.FormEvent) {
+    event.preventDefault();
+    if (!/^\d{4,8}$/.test(pin)) {
+      setError("Enter the shop PIN.");
+      return;
+    }
 
-      <Section title="Placement" required invalid={issues.has("placementPreset") || issues.has("customPlacementNote")}>
-        <div className="chips">
-          {placementPresets.map((preset) => (
-            <button
-              key={preset}
-              className={draft.placementPreset === preset ? "chip active" : "chip"}
-              onClick={() => setDraft((value) => ({ ...value, placementPreset: preset }))}
-            >
-              {preset}
-            </button>
-          ))}
-        </div>
-        {draft.placementPreset === "Other" && (
-          <VoiceField
-            label="Custom placement"
-            value={draft.customPlacementNote}
-            onChange={(customPlacementNote) => setDraft((value) => ({ ...value, customPlacementNote }))}
-          />
-        )}
-        <div className="placement-row">
-          <button className="secondary-button" disabled={!draft.roomPhotos[0]} onClick={onOpenMask}>
-            <Brush size={17} />
-            Mark wall
-          </button>
-          <span className="small-status">{draft.maskStrokes.length > 0 ? "Marked area added" : "Optional for unclear photos"}</span>
-        </div>
-        {draft.maskStrokes.length > 0 && <MaskPreview strokes={draft.maskStrokes} />}
-      </Section>
+    setChecking(true);
+    setError("");
 
-      <Section title="Material Photos" required invalid={issues.has("materialPhotos")}>
-        <UploadGrid
-          role="material"
-          max={2}
-          images={draft.materialPhotos}
-          onChange={(materialPhotos) => setDraft((value) => ({ ...value, materialPhotos }))}
-        />
-        <div className="chips compact">
-          {materialCategories.map((category) => (
-            <button
-              key={category}
-              className={draft.materialCategory === category ? "chip active" : "chip"}
-              onClick={() =>
-                setDraft((value) => ({
-                  ...value,
-                  materialCategory: value.materialCategory === category ? "" : category,
-                }))
-              }
-            >
-              {category}
-            </button>
-          ))}
-        </div>
-      </Section>
-
-      <Section title="Inspiration" optional>
-        <UploadGrid
-          role="inspiration"
-          max={1}
-          images={draft.inspiration}
-          onChange={(inspiration) => setDraft((value) => ({ ...value, inspiration }))}
-        />
-      </Section>
-
-      <Section title="Extra References" optional invalid={issues.has("extraReferences")}>
-        <UploadGrid
-          role="extra-reference"
-          max={2}
-          images={draft.extraReferences}
-          onChange={(extraReferences) => setDraft((value) => ({ ...value, extraReferences }))}
-        />
-        {draft.extraReferences.map((image) => (
-          <div className="reference-label" key={image.id}>
-            <span>{image.name}</span>
-            <select
-              value={image.label ?? ""}
-              onChange={(event) =>
-                setDraft((value) => ({
-                  ...value,
-                  extraReferences: value.extraReferences.map((item) =>
-                    item.id === image.id ? { ...item, label: event.target.value as ExtraReferenceLabel } : item,
-                  ),
-                }))
-              }
-            >
-              <option value="">This image is for...</option>
-              {extraReferenceLabels.map((label) => (
-                <option key={label}>{label}</option>
-              ))}
-            </select>
-          </div>
-        ))}
-        {draft.extraReferences.length > 0 && (
-          <VoiceField
-            label="Extra reference note"
-            value={draft.extraReferenceNote}
-            onChange={(extraReferenceNote) => setDraft((value) => ({ ...value, extraReferenceNote }))}
-          />
-        )}
-      </Section>
-
-      <Section title="Final Note" optional>
-        <VoiceField
-          label="Instruction"
-          value={draft.finalNote}
-          onChange={(finalNote) => setDraft((value) => ({ ...value, finalNote }))}
-        />
-      </Section>
-
-      {generating && (
-        <div className="generating-card">
-          <LoaderCircle className="spin" size={34} />
-          <strong>{loadingLines[loadingIndex]}</strong>
-          <span>This keeps working even if the phone screen changes.</span>
-        </div>
-      )}
-
-      {currentResult && <ResultCard version={currentResult.version} onGenerate={onGenerate} onNewPreview={onNewPreview} onToast={onShareNotice} />}
-
-      <div className="sticky-action">
-        <button className="primary-button" disabled={generating} onClick={onGenerate}>
-          <Sparkles size={18} />
-          {currentResult ? "Regenerate" : "Create Preview"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Section({
-  title,
-  children,
-  required,
-  optional,
-  invalid,
-}: {
-  title: string;
-  children: React.ReactNode;
-  required?: boolean;
-  optional?: boolean;
-  invalid?: boolean;
-}) {
-  return (
-    <section className={invalid ? "section-card invalid" : "section-card"}>
-      <div className="section-head">
-        <h2>{title}</h2>
-        {required && <span className="required-pill">Required</span>}
-        {optional && <span className="optional-pill">Optional</span>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function UploadGrid({
-  role,
-  max,
-  images,
-  onChange,
-}: {
-  role: AssetRole;
-  max: number;
-  images: UploadedImage[];
-  onChange: (images: UploadedImage[]) => void;
-}) {
-  async function addFiles(files: FileList | null) {
-    if (!files) return;
-    const available = max - images.length;
-    const nextFiles = Array.from(files).slice(0, available);
-    const assets = await Promise.all(nextFiles.map((file) => imageFileToAsset(file, role)));
-    onChange([...images, ...assets]);
-  }
-
-  return (
-    <div className="upload-wrap">
-      <div className="thumbnail-row">
-        {images.map((image) => (
-          <div className="thumb" key={image.id}>
-            <img src={image.previewUrl} alt={image.name} />
-            <button
-              aria-label={`Remove ${image.name}`}
-              onClick={() => onChange(images.filter((item) => item.id !== image.id))}
-            >
-              <X size={14} />
-            </button>
-          </div>
-        ))}
-        {images.length < max && <div className="empty-thumb"><ImagePlus size={22} /></div>}
-      </div>
-      <div className="upload-buttons">
-        <FileButton label="Camera" icon={<Camera size={15} />} capture onFiles={addFiles} />
-        <FileButton label="Gallery" icon={<GalleryHorizontalEnd size={15} />} onFiles={addFiles} />
-        <FileButton label="Files" icon={<FileImage size={15} />} onFiles={addFiles} />
-      </div>
-      <p className="tiny">{images.length}/{max} added</p>
-    </div>
-  );
-}
-
-function FileButton({
-  label,
-  icon,
-  capture,
-  onFiles,
-}: {
-  label: string;
-  icon: React.ReactNode;
-  capture?: boolean;
-  onFiles: (files: FileList | null) => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  return (
-    <>
-      <button className="file-button" onClick={() => inputRef.current?.click()}>
-        {icon}
-        {label}
-      </button>
-      <input
-        ref={inputRef}
-        className="visually-hidden"
-        type="file"
-        accept="image/*"
-        capture={capture ? "environment" : undefined}
-        multiple
-        onChange={(event) => {
-          onFiles(event.target.files);
-          event.currentTarget.value = "";
-        }}
-      />
-    </>
-  );
-}
-
-function VoiceField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  const [listening, setListening] = useState(false);
-  const supported = typeof window !== "undefined" && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
-
-  function startListening() {
-    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) return;
-
-    const recognition = new Recognition();
-    recognition.lang = "hi-IN";
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript;
-      if (transcript) onChange(value ? `${value} ${transcript}` : transcript);
-    };
-    recognition.onerror = () => setListening(false);
-    recognition.onend = () => setListening(false);
-    setListening(true);
-    recognition.start();
-  }
-
-  return (
-    <label className="voice-field">
-      <span>{label}</span>
-      <div>
-        <textarea value={value} onChange={(event) => onChange(event.target.value)} rows={3} />
-        <button type="button" disabled={!supported} className={listening ? "mic-button active" : "mic-button"} onClick={startListening}>
-          <Mic size={16} />
-        </button>
-      </div>
-    </label>
-  );
-}
-
-function ResultCard({
-  version,
-  onGenerate,
-  onNewPreview,
-  onToast,
-}: {
-  version: PreviewVersion;
-  onGenerate: () => void;
-  onNewPreview: () => void;
-  onToast: (message: string) => void;
-}) {
-  if (!version.outputUrl) return null;
-
-  async function share() {
-    if (!version.outputUrl) return;
-    const result = await sharePreview(version.outputUrl);
-    if (result === "fallback") {
-      await downloadImage(version.outputUrl, "designer-preview.jpg");
-      openWhatsAppFallback();
-      onToast("Image downloaded, message copied, and WhatsApp opened.");
+    try {
+      const response = await fetch("/api/access", { method: "POST", headers: { "x-app-pin": pin } });
+      if (!response.ok) throw new Error("Incorrect PIN.");
+      onUnlock(pin);
+    } catch (unlockError) {
+      setError(unlockError instanceof Error ? unlockError.message : "Could not verify this PIN.");
+    } finally {
+      setChecking(false);
     }
   }
 
   return (
-    <section className="result-card">
-      <div className="section-head">
-        <h2>Preview Ready</h2>
-        <span className="success-pill">Saved</span>
+    <main className="gate">
+      <form className="gate-card" onSubmit={unlock}>
+        <span className="gate-icon">
+          <LockKeyhole size={24} />
+        </span>
+        <p className="eyebrow">Designer access</p>
+        <h1>Enter your shop PIN</h1>
+        <p>Preview generation is protected to prevent unauthorised API usage.</p>
+        <label>
+          <span>Shop PIN</span>
+          <div className="pin-input">
+            <KeyRound size={18} aria-hidden="true" />
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="current-password"
+              value={pin}
+              onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 8))}
+              aria-describedby={error ? "pin-error" : undefined}
+              autoFocus
+            />
+          </div>
+        </label>
+        {error && (
+          <p id="pin-error" className="field-error">
+            {error}
+          </p>
+        )}
+        <button className="create-button gate-button" disabled={checking}>
+          {checking ? <LoaderCircle className="spin" size={18} /> : <ArrowRight size={18} />}
+          {checking ? "Checking" : "Open Designer"}
+        </button>
+      </form>
+    </main>
+  );
+}
+
+function UploadStep({
+  id,
+  number,
+  title,
+  description,
+  role,
+  image,
+  required,
+  invalid,
+  checks,
+  onChange,
+  onError,
+}: {
+  id: string;
+  number: string;
+  title: string;
+  description: string;
+  role: AssetRole;
+  image: UploadedImage | null;
+  required?: boolean;
+  invalid: boolean;
+  checks: string[];
+  onChange: (image: UploadedImage | null) => void;
+  onError: (message: string) => void;
+}) {
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
+  const [processing, setProcessing] = useState(false);
+
+  async function selectFile(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+
+    setProcessing(true);
+    try {
+      const nextImage = await imageFileToAsset(file, role);
+      releaseImage(image);
+      onChange(nextImage);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : "The image could not be added.");
+    } finally {
+      setProcessing(false);
+    }
+  }
+
+  return (
+    <section id={id} className={invalid ? "step-card invalid" : "step-card"}>
+      <StepHeading number={number} title={title} required={required} />
+      <p className="step-description">{description}</p>
+
+      {image ? (
+        <div className="photo-preview">
+          <img src={image.previewUrl} alt={`${title} selected`} />
+          <div className="photo-meta">
+            <div>
+              <strong>Photo added</strong>
+              <span>
+                {image.width} × {image.height}
+              </span>
+            </div>
+            <button
+              type="button"
+              aria-label={`Remove ${title.toLowerCase()}`}
+              onClick={() => {
+                releaseImage(image);
+                onChange(null);
+              }}
+            >
+              <X size={17} />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="upload-panel">
+          <ImagePlus size={28} aria-hidden="true" />
+          <strong>{processing ? "Preparing photo…" : `Add ${title.toLowerCase()}`}</strong>
+          <span>JPG, PNG or WebP · up to 10 MB</span>
+        </div>
+      )}
+
+      <div className="photo-actions">
+        <button type="button" disabled={processing} onClick={() => cameraInput.current?.click()}>
+          <Camera size={17} aria-hidden="true" />
+          Camera
+        </button>
+        <button type="button" disabled={processing} onClick={() => galleryInput.current?.click()}>
+          <Images size={17} aria-hidden="true" />
+          Gallery
+        </button>
       </div>
-      <img src={version.outputUrl} alt="Generated room preview" />
-      <div className="result-actions">
-        <button className="whatsapp-button" onClick={share}>
-          <Send size={17} />
-          WhatsApp Share
-        </button>
-        <button className="secondary-button" onClick={() => downloadImage(version.outputUrl!, "designer-preview.jpg")}>
-          <Download size={17} />
-          Download
-        </button>
-        <button className="secondary-button" onClick={onGenerate}>
-          <RotateCcw size={17} />
-          Regenerate
-        </button>
-        <button className="secondary-button" onClick={onNewPreview}>
-          <Plus size={17} />
-          New Preview
-        </button>
+
+      <input
+        ref={cameraInput}
+        className="visually-hidden"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        capture="environment"
+        onChange={(event) => {
+          void selectFile(event.target.files);
+          event.currentTarget.value = "";
+        }}
+      />
+      <input
+        ref={galleryInput}
+        className="visually-hidden"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={(event) => {
+          void selectFile(event.target.files);
+          event.currentTarget.value = "";
+        }}
+      />
+
+      <ul className="quality-list" aria-label={`${title} quality guidance`}>
+        {checks.map((check) => (
+          <li key={check}>
+            <Check size={13} aria-hidden="true" />
+            {check}
+          </li>
+        ))}
+      </ul>
+      {invalid && <p className="field-error">This photo is required.</p>}
+    </section>
+  );
+}
+
+function StepHeading({ number, title, required }: { number: string; title: string; required?: boolean }) {
+  return (
+    <div className="step-heading">
+      <span>{number}</span>
+      <h2>{title}</h2>
+      <small>{required ? "Required" : "Optional"}</small>
+    </div>
+  );
+}
+
+function GeneratingCard({ loadingIndex }: { loadingIndex: number }) {
+  return (
+    <section className="generating-card" aria-live="polite">
+      <div className="loader-orbit">
+        <Sparkles size={24} />
+      </div>
+      <div>
+        <p className="eyebrow">Creating preview</p>
+        <h2>{loadingLines[loadingIndex]}</h2>
+        <p>Please keep this page open until the result is ready.</p>
       </div>
     </section>
   );
 }
 
-function RecentScreen({
-  groups,
-  selectedGroupId,
-  onSelectGroup,
-  onDelete,
-  onRegenerate,
+const ResultCard = ({
+  ref,
+  result,
+  onStartAgain,
+  onShareNotice,
 }: {
-  groups: PreviewGroup[];
-  selectedGroupId: string | null;
-  onSelectGroup: (id: string | null) => void;
-  onDelete: (id: string) => void;
-  onRegenerate: (group: PreviewGroup) => void;
-}) {
-  const selected = groups.find((group) => group.id === selectedGroupId);
-
-  if (selected) {
-    return (
-      <div className="stack">
-        <button className="text-button" onClick={() => onSelectGroup(null)}>
-          Back to recent
-        </button>
-        <div className="detail-head">
-          <div>
-            <h2>{selected.placementPreset || "Preview"}</h2>
-            <p>{new Date(selected.updatedAt).toLocaleString()}</p>
-          </div>
-          <button className="secondary-button slim" onClick={() => onRegenerate(selected)}>
-            <RotateCcw size={15} />
-            Regenerate
-          </button>
-        </div>
-        <div className="version-list">
-          {selected.versions.map((version) => (
-            <article className="version-card" key={version.id}>
-              {version.outputUrl ? <img src={version.outputUrl} alt={`Version ${version.versionNumber}`} /> : <div className="failed-box">Failed</div>}
-              <div>
-                <strong>Version {version.versionNumber}</strong>
-                <span>{version.status}</span>
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (groups.length === 0) {
-    return (
-      <div className="empty-state">
-        <FolderClock size={34} />
-        <h2>No recent previews yet</h2>
-        <p>Your generated images will stay here for 30 days.</p>
-      </div>
-    );
+  ref: React.Ref<HTMLElement>;
+  result: ImageGenerationResult;
+  onStartAgain: () => void;
+  onShareNotice: (message: string) => void;
+}) => {
+  async function share() {
+    try {
+      const shareMode = await sharePreview(result.outputUrl);
+      if (shareMode === "fallback") {
+        await downloadImage(result.outputUrl, "designer-room-preview.jpg");
+        openWhatsAppFallback();
+        onShareNotice("Preview downloaded. WhatsApp is ready with the message.");
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      onShareNotice("Sharing was unavailable. Download the preview instead.");
+    }
   }
 
   return (
-    <div className="recent-grid">
-      {groups.map((group) => {
-        const latest = group.versions[group.versions.length - 1];
-        return (
-          <article className="recent-card" key={group.id}>
-            <button className="recent-image" onClick={() => onSelectGroup(group.id)}>
-              {latest.outputUrl ? <img src={latest.outputUrl} alt={group.placementPreset || "Recent preview"} /> : <span>Failed</span>}
-            </button>
-            <div className="recent-meta">
-              <strong>{group.placementPreset || "Preview"}</strong>
-              <span>{new Date(group.updatedAt).toLocaleDateString()}</span>
-              <span className={group.status === "succeeded" ? "success-text" : "danger-text"}>{group.status}</span>
-            </div>
-            <div className="recent-actions">
-              <button onClick={() => onRegenerate(group)}>
-                <RotateCcw size={14} />
-              </button>
-              <button onClick={() => onDelete(group.id)}>
-                <Trash2 size={14} />
-              </button>
-            </div>
-          </article>
-        );
-      })}
-    </div>
-  );
-}
-
-function CreditsScreen({ credits, onToast }: { credits: number; onToast: (message: string) => void }) {
-  return (
-    <div className="stack">
-      <section className="wallet-card">
-        <WalletCards size={28} />
+    <section ref={ref} className="result-card">
+      <div className="result-heading">
         <div>
-          <p>Credit balance</p>
-          <strong>{credits} previews</strong>
+          <p className="eyebrow">Ready to show</p>
+          <h2>Your room preview</h2>
         </div>
-      </section>
-      <section className="section-card">
-        <div className="section-head">
-          <h2>Recharge Packages</h2>
-          <span className="optional-pill">Manual UPI</span>
-        </div>
-        <div className="package-list">
-          {rechargePackages.map((item) => (
-            <article className="package-card" key={item.amount}>
-              <span>{item.label}</span>
-              <strong>Rs {item.amount}</strong>
-              <p>{item.credits} credits</p>
-            </article>
-          ))}
-        </div>
-      </section>
-      <section className="section-card">
-        <div className="section-head">
-          <h2>Pay by UPI</h2>
-          <CreditCard size={18} />
-        </div>
-        <div className="upi-box">UPI QR</div>
+        <span className={result.mode === "live" ? "result-mode live" : "result-mode"}>
+          {result.mode === "live" ? "AI preview" : "Demo overlay"}
+        </span>
+      </div>
+
+      <div className="result-image">
+        <img src={result.outputUrl} alt="Room with the selected material applied" />
+      </div>
+
+      {result.mode === "mock" && (
+        <p className="demo-notice">This is a local demonstration. Add the API settings to enable photorealistic AI output.</p>
+      )}
+
+      <div className="result-actions">
+        <button type="button" className="whatsapp-button" onClick={() => void share()}>
+          <MessageCircleMore size={18} />
+          Share on WhatsApp
+        </button>
         <button
+          type="button"
           className="secondary-button"
-          onClick={() => {
-            navigator.clipboard?.writeText(upiId).catch(() => undefined);
-            onToast("UPI ID copied.");
-          }}
+          onClick={() => downloadImage(result.outputUrl, "designer-room-preview.jpg")}
         >
-          <Copy size={16} />
-          {upiId}
+          <Download size={18} />
+          Download
         </button>
-        <a
-          className="primary-button link-button"
-          href={`https://wa.me/${supportNumber.replace(/\D/g, "")}?text=${encodeURIComponent("Hi, I want to recharge Designer credits.")}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          <Share2 size={17} />
-          Request recharge on WhatsApp
-        </a>
-      </section>
-      <section className="section-card">
-        <h2>FAQ</h2>
-        <p className="muted">Credits roll over. A technical failure returns the credit. A successful generated image consumes the credit.</p>
-      </section>
-    </div>
-  );
-}
-
-function AccountScreen({ onLogout }: { onLogout: () => void }) {
-  return (
-    <div className="stack">
-      <section className="account-card">
-        <CircleUserRound size={32} />
-        <div>
-          <h2>Royal Walls</h2>
-          <p>Pune, Maharashtra</p>
-        </div>
-      </section>
-      <a className="secondary-button link-button" href={`https://wa.me/${supportNumber.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">
-        <Share2 size={17} />
-        Support WhatsApp
-      </a>
-      <button className="secondary-button" onClick={onLogout}>
-        <LogOut size={17} />
-        Logout
-      </button>
-      <p className="tiny">Designer MVP v0.1.0</p>
-    </div>
-  );
-}
-
-function MaskEditor({
-  image,
-  strokes,
-  onSave,
-  onClose,
-}: {
-  image: UploadedImage;
-  strokes: MaskStroke[];
-  onSave: (strokes: MaskStroke[]) => void;
-  onClose: () => void;
-}) {
-  const [localStrokes, setLocalStrokes] = useState<MaskStroke[]>(strokes);
-  const [currentStroke, setCurrentStroke] = useState<MaskStroke | null>(null);
-  const [zoom, setZoom] = useState(1);
-
-  function pointFromEvent(event: React.PointerEvent<SVGSVGElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return {
-      x: (event.clientX - rect.left) / rect.width,
-      y: (event.clientY - rect.top) / rect.height,
-    };
-  }
-
-  return (
-    <div className="mask-modal">
-      <div className="mask-toolbar">
-        <button onClick={onClose}>
-          <X size={18} />
-        </button>
-        <strong>Mark wall area</strong>
-        <button onClick={() => onSave(localStrokes)}>
-          <CheckCircle2 size={18} />
+        <button type="button" className="secondary-button" onClick={onStartAgain}>
+          <RefreshCcw size={18} />
+          Start again
         </button>
       </div>
-      <div className="mask-canvas" style={{ transform: `scale(${zoom})` }}>
-        <img src={image.previewUrl} alt="Room to mark" />
-        <svg
-          viewBox="0 0 1 1"
-          preserveAspectRatio="none"
-          onPointerDown={(event) => {
-            event.currentTarget.setPointerCapture(event.pointerId);
-            setCurrentStroke({ id: makeId("stroke"), points: [pointFromEvent(event)] });
-          }}
-          onPointerMove={(event) => {
-            if (!currentStroke) return;
-            setCurrentStroke({ ...currentStroke, points: [...currentStroke.points, pointFromEvent(event)] });
-          }}
-          onPointerUp={() => {
-            if (!currentStroke) return;
-            setLocalStrokes((value) => [...value, currentStroke]);
-            setCurrentStroke(null);
-          }}
-        >
-          {[...localStrokes, ...(currentStroke ? [currentStroke] : [])].map((stroke) => (
-            <polyline key={stroke.id} points={stroke.points.map((point) => `${point.x},${point.y}`).join(" ")} />
-          ))}
-        </svg>
-      </div>
-      <div className="mask-actions">
-        <button className="secondary-button slim" onClick={() => setLocalStrokes((value) => value.slice(0, -1))}>
-          <Undo2 size={15} />
-          Undo
-        </button>
-        <button className="secondary-button slim" onClick={() => setLocalStrokes([])}>
-          <Eraser size={15} />
-          Clear
-        </button>
-        <label className="zoom-control">
-          Zoom
-          <input min="1" max="2.2" step="0.1" type="range" value={zoom} onChange={(event) => setZoom(Number(event.target.value))} />
-        </label>
-      </div>
-    </div>
+    </section>
   );
-}
+};
 
-function MaskPreview({ strokes }: { strokes: MaskStroke[] }) {
-  return (
-    <div className="mask-preview">
-      <Brush size={14} />
-      {strokes.length} marked stroke{strokes.length === 1 ? "" : "s"} will guide the AI.
-    </div>
-  );
-}
-
-function CreditRing({ credits, tone, onClick }: { credits: number; tone: "green" | "orange" | "red"; onClick: () => void }) {
-  const fill = Math.min(100, Math.max(0, (credits / 15) * 100));
-  return (
-    <button className={`credit-ring ${tone}`} style={{ "--fill": `${fill}%` } as React.CSSProperties} onClick={onClick}>
-      <Coins size={16} />
-      <span>{credits}</span>
-    </button>
-  );
-}
-
-function BottomNav({ activeTab, onChange }: { activeTab: NavTab; onChange: (tab: NavTab) => void }) {
-  const items: Array<{ tab: NavTab; label: string; icon: React.ReactNode }> = [
-    { tab: "create", label: "Create", icon: <Sparkles size={18} /> },
-    { tab: "recent", label: "Recent", icon: <FolderClock size={18} /> },
-    { tab: "credits", label: "Credits", icon: <Coins size={18} /> },
-    { tab: "account", label: "Account", icon: <CircleUserRound size={18} /> },
-  ];
-
-  return (
-    <nav className="bottom-nav">
-      {items.map((item) => (
-        <button key={item.tab} className={activeTab === item.tab ? "active" : ""} onClick={() => onChange(item.tab)}>
-          {item.icon}
-          <span>{item.label}</span>
-        </button>
-      ))}
-    </nav>
-  );
-}
-
-function tabTitle(tab: NavTab) {
-  switch (tab) {
-    case "create":
-      return "Create Preview";
-    case "recent":
-      return "Recent Images";
-    case "credits":
-      return "Credits";
-    case "account":
-      return "Account";
-  }
-}
-
-function wait(ms: number) {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
+function without(current: Set<ValidationField>, field: ValidationField) {
+  const next = new Set(current);
+  next.delete(field);
+  return next;
 }

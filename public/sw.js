@@ -1,6 +1,6 @@
 /* global self, caches, fetch, Response */
 
-const CACHE_NAME = "designer-shell-v1";
+const CACHE_NAME = "designer-shell-v2";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icons/designer.svg"];
 
 self.addEventListener("install", (event) => {
@@ -26,7 +26,7 @@ self.addEventListener("fetch", (event) => {
       if (cached) return cached;
 
       if (event.request.mode === "navigate") {
-        return caches.match("/");
+        return (await caches.match("/")) || new Response("Designer is offline.", { status: 503 });
       }
 
       return new Response("Designer is offline. Please reconnect to create previews.", {
