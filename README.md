@@ -41,3 +41,7 @@ Copy `.env.example` only for local setup. Store production values in the hosting
 - `APP_ACCESS_PIN_HASH`
 
 Secrets and customer photos must never be committed.
+
+## Development workflow
+
+Use a feature branch and pull request for every change. Run linting, type checks, tests, and a production build before merging.
