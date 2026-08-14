@@ -18,6 +18,8 @@ import {
   Type,
   X,
 } from "lucide-react";
+import { AuthButton } from "./components/AuthButton";
+import { ProjectShelf } from "./components/ProjectShelf";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { defaultConfig, placementPresets } from "./constants";
 import { copyByLanguage, type AppCopy, type Language } from "./copy";
@@ -184,6 +186,7 @@ export default function App() {
             <span aria-hidden="true" />
             {config.mode === "live" ? copy.aiLive : copy.demoMode}
           </span>
+          <AuthButton />
           <PreferenceControls {...preferences} />
         </div>
       </header>
@@ -206,6 +209,8 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        <ProjectShelf />
 
         <div className="workflow">
           <UploadStep
